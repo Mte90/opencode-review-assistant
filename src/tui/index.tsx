@@ -370,7 +370,7 @@ export default Plugin.define({
         d.lines = lines
         d.untracked = diff.untracked
         d.cursor = clampCursor(lines.length, d.cursor, 0)
-        d.status = "diff refreshed" + noteSuffix(d.cursor)
+        d.status = lines.length ? "diff refreshed" + noteSuffix(d.cursor) : "no uncommitted changes — working tree clean"
       })
     }
 
@@ -438,8 +438,9 @@ export default Plugin.define({
         return
       }
       if (!diff.files.length && !diff.untracked.length) {
-        ctx.ui.toast.show({ title: "rv", message: "no uncommitted changes", variant: "info" })
-        close()
+        update((d) => {
+          d.status = "no uncommitted changes — working tree clean"
+        })
         return
       }
       const files = diff.files.map(fileView)
@@ -476,7 +477,12 @@ export default Plugin.define({
               }}
               style={{ height: "100%", width: "100%" }}
             >
-              {state.files.map(
+              {state.files.length === 0 ? (
+                <box style={{ flexDirection: "column", width: "100%" }}>
+                  <text style={{ color: selColor }}>No uncommitted changes — the working tree is clean.</text>
+                  <text style={{ color: "#8b949e" }}>R refresh · w web hub · q close</text>
+                </box>
+              ) : state.files.map(
                 (file, fileIndex) => (
                   <box
                     style={{ flexDirection: "column", width: "100%" }}

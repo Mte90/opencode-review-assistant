@@ -2,6 +2,18 @@
 
 An [OpenCode](https://opencode.ai) v2 plugin for reviewing uncommitted changes: a fullscreen TUI diff behind the `/rv` command plus a local web hub, both letting you anchor notes to lines or ranges and send them to an OpenCode session as a prompt, or hand the review to a subagent.
 
+Works with [oh-my-opencode](https://github.com/ggozad/oh-my-opencode-slim) (OMO) out of the box: OMO's subagents — designer, explorer, fixer, oracle and the rest — appear directly in the review launcher (`r` in the TUI, the Launch button on the hub), so a review can be handed to the right specialist. Without OMO, any agent with `"mode": "subagent"` in `opencode.json` is picked up the same way.
+
+## Screenshots
+
+![Terminal TUI panel with unified diff and note-anchoring navigation](docs/screenshots/tui-panel.png)
+
+*The `/rv` TUI: unified diff, severity-colored notes, keyboard navigation.*
+
+![Web hub browser view with toolbar, diff, and notes tray for review](docs/screenshots/web-hub.png)
+
+*The web hub at `127.0.0.1:34567`: project/session/agent pickers, diffstat headers, notes tray.*
+
 ## What it does
 
 - `/rv` opens the uncommitted diff (tracked changes, staged changes, and untracked text files rendered as full-file adds) with note-able lines.
@@ -35,7 +47,7 @@ Add it to the global `~/.config/opencode/opencode.json` (all projects) or a proj
 
 ## The TUI — `/rv`
 
-Move with `j`/`k` or arrow keys, or click a line to select it — click another line in the same file to set a range. Press `a` on a line that already has a note to edit it in place.
+Type `/rv` in the OpenCode prompt (it also appears in the command palette) to open the panel. Move with `j`/`k` or arrow keys, or click a line to select it — click another line in the same file to set a range. Press `a` on a line that already has a note to edit it in place.
 
 | Key | Action |
 | --- | --- |

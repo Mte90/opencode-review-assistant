@@ -640,9 +640,13 @@ function onLineClick(ev, file, line, hunkHeader, text) {
     document.getElementById('nf-text').value = '';
   }
   form.hidden = false;
+  form.style.bottom = document.getElementById('notes').offsetHeight + 'px';
   document.getElementById('nf-text').focus();
   updateHighlight();
 }
+window.addEventListener('resize', function () {
+  if (!form.hidden) form.style.bottom = document.getElementById('notes').offsetHeight + 'px';
+});
 
 window.onclick = function (ev) {
   const target = ev.target;
