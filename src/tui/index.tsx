@@ -3,6 +3,7 @@ import { createEffect } from "solid-js"
 import open from "open"
 import { randomUUID } from "node:crypto"
 import type { DiffRenderable, ScrollBoxRenderable } from "@opentui/core"
+import { pathToFiletype } from "@opentui/core"
 import { getUncommittedDiff, type DiffFile, type DiffResult } from "../core/diff.js"
 import { appendHistory, type ReviewNote, type Severity } from "../core/notes.js"
 import { buildAgentReviewPrompt, buildReviewPrompt } from "../core/prompt.js"
@@ -517,6 +518,7 @@ export default Plugin.define({
                       view={"unified"}
                       wrapMode={"none"}
                       showLineNumbers={true}
+                      filetype={pathToFiletype(file.path)}
                       ref={(el: DiffRenderable) => {
                         diffRefs[fileIndex] = el
                       }}

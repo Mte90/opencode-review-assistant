@@ -302,6 +302,12 @@ h2{font-size:13px;color:#58a6ff;margin:16px 0 4px}
 .line{display:flex;font-size:12px;line-height:1.5;white-space:pre-wrap}
 .line .ln{width:3.5em;color:#484f58;text-align:right;padding-right:8px;flex:none;user-select:none}
 .line .code{flex:1}
+.tok-kw{color:#ff7b72}
+.tok-str{color:#a5d6ff}
+.tok-num{color:#79c0ff}
+.tok-com{color:#8b949e;font-style:italic}
+.tok-fn{color:#d2a8ff}
+.tok-type{color:#ffa657}
 .line.add{background:rgba(46,160,67,.15)}
 .line.del{background:rgba(248,81,73,.15)}
 .line.clickable{cursor:pointer}
@@ -494,6 +500,54 @@ document.getElementById('collapse-all').onclick = function () {
   filesEl.scrollTop = sc;
 };
 setInterval(function () { if (document.visibilityState === 'visible') refreshDiff(true) }, 10000);
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+var KW_SETS = {
+  js: new Set('const let var function return if else for while class extends new import export from as async await try catch finally throw typeof instanceof switch case break continue default do yield delete void in of this super null undefined true false interface type enum implements private public protected static readonly abstract namespace declare satisfies keyof infer is'.split(' ')),
+  py: new Set('def class return if elif else for while import from as try except finally raise with lambda pass yield global nonlocal assert del in is not and or None True False async await self print match case'.split(' ')),
+  rs: new Set('fn let mut pub struct enum impl trait use mod match if else for while loop return crate self super where dyn ref move async await type const static unsafe as in true false Some None Ok Err'.split(' ')),
+  go: new Set('func package import var const type struct interface map chan go defer if else for range return switch case break continue select true false nil make new error string int int64 float64 bool byte rune'.split(' ')),
+  sh: new Set('if then else elif fi for while until do done case esac function return local export echo exit source set unset readonly in break continue shift trap'.split(' ')),
+  yaml: new Set('true false null yes no on off'.split(' '))
+};
+var LANG_BY_EXT = { js:'js',mjs:'js',cjs:'js',ts:'js',tsx:'js',jsx:'js',mts:'js',cts:'js',py:'py',pyi:'py',rs:'rs',go:'go',sh:'sh',bash:'sh',zsh:'sh',json:'json',css:'css',scss:'css',html:'html',htm:'html',xml:'html',svg:'html',vue:'html',md:'md',markdown:'md',yml:'yaml',yaml:'yaml',toml:'yaml',ini:'yaml' };
+function langOf(path) {
+  var m = /\.([a-z0-9]+)$/.exec(path.toLowerCase());
+  return m ? LANG_BY_EXT[m[1]] : null;
+}
+var COMMENT_RE = { js:'\\/\\/.*|\\/\\*[\\s\\S]*?\\*/', py:'#.*', rs:'\\/\\/.*|\\/\\*[\\s\\S]*?\\*/', go:'\\/\\/.*|\\/\\*[\\s\\S]*?\\*/', sh:'#.*', yaml:'#.*', json:'(?!)', md:'(?!)', css:'\\/\\*[\\s\\S]*?\\*/', html:'<!--[\\s\\S]*?-->' };
+var STR_RE = /"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'|\x60(?:[^\x60\\\\]|\\\\.)*\x60/;
+function tokSpan(cls, text) {
+  return '<span class="tok-' + cls + '">' + escapeHtml(text) + '</span>';
+}
+function highlightLine(text, lang) {
+  if (text == null || text === '') return ' ';
+  var com = lang ? COMMENT_RE[lang] || '(?!)' : '(?!)';
+  var re = new RegExp('(' + com + ')|(' + STR_RE.source + ')|(\\b0x[0-9a-fA-F]+\\b|\\b\\d+(?:\\.\\d+)?\\b)|([A-Za-z_$][\\w$]*)', 'g');
+  var kw = lang ? KW_SETS[lang] : null;
+  var out = '';
+  var last = 0;
+  var m;
+  while ((m = re.exec(text)) !== null) {
+    out += escapeHtml(text.slice(last, m.index));
+    if (m[1] !== undefined) out += tokSpan('com', m[1]);
+    else if (m[2] !== undefined) out += tokSpan('str', m[2]);
+    else if (m[3] !== undefined) out += tokSpan('num', m[3]);
+    else {
+      var w = m[4];
+      var after = text.charAt(re.lastIndex);
+      if (kw && kw.has(w)) out += tokSpan('kw', w);
+      else if (after === '(') out += tokSpan('fn', w);
+      else if (/^[A-Z]/.test(w) && w.length > 1) out += tokSpan('type', w);
+      else out += escapeHtml(w);
+    }
+    last = re.lastIndex;
+    if (re.lastIndex === m.index) re.lastIndex++;
+  }
+  out += escapeHtml(text.slice(last));
+  return out;
+}
 function renderDiff(files) {
   filesEl.textContent = '';
   rows = [];
@@ -566,6 +620,7 @@ function renderDiff(files) {
       sec.appendChild(emp);
     }
     file.hunks.forEach(function (hunk) {
+      var lang = langOf(file.path);
       var hd = document.createElement('div');
       hd.className = 'hunk-header';
       hd.textContent = hunk.header;
@@ -581,7 +636,7 @@ function renderDiff(files) {
         nw.textContent = line.newLine != null ? line.newLine : '';
         var code = document.createElement('span');
         code.className = 'code';
-        code.textContent = line.text || ' ';
+        code.innerHTML = highlightLine(line.text || ' ', lang);
         row.appendChild(old);
         row.appendChild(nw);
         row.appendChild(code);
