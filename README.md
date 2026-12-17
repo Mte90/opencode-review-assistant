@@ -1,31 +1,21 @@
 # opencode-review-assistant
 
-An [OpenCode](https://opencode.ai) v2 plugin for reviewing uncommitted changes: a fullscreen TUI diff behind the `/rv` command plus a local web hub, both letting you anchor notes to lines or ranges and send them to an OpenCode session as a prompt, or hand the review to a subagent.
+You're mid-project, the working tree has a pile of uncommitted changes, and you want a second pair of eyes before committing. This plugin gives you one: type `/rv` in OpenCode and you get your uncommitted diff, fullscreen, with the ability to pin notes on any line or range and send those notes to a session — or to a review subagent — as instructions to fix.
 
-Works with [oh-my-opencode](https://github.com/ggozad/oh-my-opencode-slim) (OMO) out of the box: OMO's subagents — designer, explorer, fixer, oracle and the rest — appear directly in the review launcher (`r` in the TUI, the Launch button on the hub), so a review can be handed to the right specialist. Without OMO, any agent with `"mode": "subagent"` in `opencode.json` is picked up the same way.
+There are two ways to use it: a terminal panel (the `/rv` view) and a small web page that opens in your browser. Both show the same diff and take the same notes, and neither ever commits anything. Your notes travel to the agent as a markdown prompt with the file and line anchors attached, so "this loop should bail early" arrives pinned to the exact lines you meant. Everything you send is also kept in `.opencode-review/history.jsonl` inside the project, and the first note you write quietly adds that folder to your `.gitignore` (creating one if there's none), so the plugin never shows up in your git status.
+
+It works with [oh-my-opencode](https://github.com/ggozad/oh-my-opencode-slim) (OMO) out of the box: OMO's subagents — designer, explorer, fixer, oracle and friends — appear in the review launcher, so a review can go to the right specialist. No OMO? Any agent with `"mode": "subagent"` in your `opencode.json` gets picked up the same way.
 
 ## Screenshots
 
-![Terminal TUI panel with unified diff and note-anchoring navigation](docs/screenshots/tui-panel.png)
+| The `/rv` panel | The web hub |
+| --- | --- |
+| ![Terminal TUI panel with unified diff and note-anchoring navigation](docs/screenshots/tui-panel.png) | ![Web hub browser view with toolbar, diff, and notes tray for review](docs/screenshots/web-hub.png) |
+| *Unified diff, severity-colored notes, keyboard navigation.* | *Project, session and agent pickers, diffstat headers, notes tray.* |
 
-*The `/rv` TUI: unified diff, severity-colored notes, keyboard navigation.*
+## What you need
 
-![Web hub browser view with toolbar, diff, and notes tray for review](docs/screenshots/web-hub.png)
-
-*The web hub at `127.0.0.1:34567`: project/session/agent pickers, diffstat headers, notes tray.*
-
-## What it does
-
-- `/rv` opens the uncommitted diff (tracked changes, staged changes, and untracked text files rendered as full-file adds) with note-able lines.
-- Notes anchor to a single line or a range, carry a severity (`must`, `suggestion`, `question`), and are sent to a chosen session as a markdown prompt with `file:line` anchors and quoted excerpts — the agent then fixes what you flagged. Nothing is ever committed by the plugin.
-- The same notes can instead launch a review subagent: a child session is created with the prompt and reports back to your session when done.
-- Every send is appended to `.opencode-review/history.jsonl` in the project; on the first note the plugin adds `.opencode-review/` to the project's `.gitignore` (creating one if missing) and keeps its own artifacts out of the diff listing.
-- The web hub at `http://127.0.0.1:34567` starts automatically with the OpenCode server, no command and no token needed.
-
-## Requirements
-
-- OpenCode >= 2.0 (the v2 plugin contract; v1 is not supported).
-- An agent with `"mode": "subagent"` configured for the agent-review feature (everything else works without one). If you use [oh-my-opencode-slim](https://github.com/ggozad/oh-my-opencode-slim) you already have a full set; otherwise define your own in `opencode.json`:
+OpenCode 2.0 or newer — this is a v2 plugin, and v1 isn't supported. For the agent-review feature you'll want at least one subagent-mode agent; if you don't have one, this is all it takes:
 
 ```json
 {
@@ -35,19 +25,21 @@ Works with [oh-my-opencode](https://github.com/ggozad/oh-my-opencode-slim) (OMO)
 }
 ```
 
+Everything else — the diff, the notes, sending to a session — works without one.
+
 ## Install
 
-From npm (once published):
+Once published on npm:
 
 ```json
 { "plugin": ["opencode-review-assistant"] }
 ```
 
-Add it to the global `~/.config/opencode/opencode.json` (all projects) or a project's `opencode.json`, then restart OpenCode.
+Put that in your global `~/.config/opencode/opencode.json` (every project) or in a project's `opencode.json`, then restart OpenCode.
 
 ## The TUI — `/rv`
 
-Type `/rv` in the OpenCode prompt (it also appears in the command palette) to open the panel. Move with `j`/`k` or arrow keys, or click a line to select it — click another line in the same file to set a range. Press `a` on a line that already has a note to edit it in place.
+Type `/rv` in the OpenCode prompt (it's in the command palette too) and the panel opens over your session. Move with `j`/`k` or the arrow keys, or just click a line — click a second line in the same file to mark a range. Press `a` on a line that already has a note and you're editing that note, not adding a second one.
 
 | Key | Action |
 | --- | --- |
@@ -65,35 +57,20 @@ Type `/rv` in the OpenCode prompt (it also appears in the command palette) to op
 | `w` | open the web hub in your browser |
 | `q` `Esc` | close the panel |
 
-Noted lines are colored by severity (red `must`, yellow `suggestion`, blue `question`), file headers show `+adds −dels` and a `?` for untracked files, and the status line reports the selection, the note count of the file under the cursor, and load/refresh progress.
+Notes are colored by severity as you write them (red `must`, yellow `suggestion`, blue `question`), file headers carry a `+adds −dels` count and a `?` when a file is untracked, and the status line keeps you oriented — what's selected, how many notes the current file holds, what just happened.
 
 ## The web hub
 
-Open `http://127.0.0.1:34567` (localhost only, no authentication). The picker lists only projects that currently have an OpenCode TUI open — instances heartbeat the hub and drop off about 30 seconds after they close.
+Prefer a browser? Open `http://127.0.0.1:34567` — it's already running, it starts with the OpenCode server, and there's nothing to log into. The project picker only lists projects with a TUI open right now: instances check in every few seconds and drop off the list shortly after they close.
 
-- Click a line to select it, click another to set a range; click the same line, click outside, or press `Esc` to deselect. `Enter` saves the note (`Shift+Enter` for a newline).
-- Clicking a line that already has a note opens it for editing — the form turns blue, the button becomes **Update note**, and saving replaces it in place.
-- Saved notes mark their lines with a severity-colored bar, file headers show an "N notes" badge and a `+adds −dels` stat, and clicking a note in the tray jumps to its line.
-- The diff auto-refreshes every 10 seconds: it re-renders only on change, defers while you are selecting or typing, pauses in hidden tabs, and preserves your scroll position and collapsed files.
-- **Send notes to OpenCode** posts them to the chosen session; **Launch agent review** hands them to a subagent. Both show progress, success, and error states.
-- Untracked text files appear with a `?` and are note-able like any other file; empty and binary ones stay as name-only entries.
+From there it's the same idea with a mouse. Click a line, click another for a range, hit `Enter` to save the note (`Shift+Enter` if you want a newline). Clicking a line that already has a note opens it for editing — the form turns blue and the button becomes **Update note**. Saved notes leave a colored bar on their lines, file headers show how many notes they carry, and clicking a note in the tray jumps you to its lines in the diff.
 
-## What gets sent
+The page refreshes itself every 10 seconds, politely: it waits while you're typing or selecting, pauses in a hidden tab, and keeps your scroll position and the files you collapsed. Both **Send notes to OpenCode** and **Launch agent review** tell you what happened — sending, sent, or failed — right under the buttons.
 
-A markdown prompt is built per send: a header ("Review my uncommitted changes (N files changed)") followed by one section per note — the `file:start-end` anchor, the severity tag, the note text, and a quoted excerpt of the lines. It is delivered with `session.prompt`, so the receiving agent sees exactly the lines you flagged. For agent reviews without notes the prompt asks the subagent to read the diff and report concrete issues with `file:line`, severity, and a one-line fix.
+## What the agent actually receives
+
+A markdown prompt: a short header ("Review my uncommitted changes (N files changed)"), then one section per note with the `file:start-end` anchor, the severity, your words, and a quoted excerpt of the lines. Launch an agent review without notes and the subagent reads the diff and reports back concrete issues with `file:line`, a severity, and a suggested fix.
 
 ## Configuration
 
-| Option | Default | Meaning |
-| --- | --- | --- |
-| `port` | `34567` | the hub port; the first OpenCode instance to start owns it, others retry every 15 s |
-
-## Development
-
-Bun + TypeScript. `bun install`, then `bun run typecheck`, `bun test` (unit + fixture-based integration tests, including a syntax check of the hub's inline page script), `bun run build` (outputs `dist/`). The TUI part loads from source and hot-reloads; the hub serves the built server part.
-
-GitHub Actions (`.github/workflows/ci.yml`) runs the full chain — install, typecheck, test, build — on every push and every pull request; the release workflow publishes to npm when a GitHub Release is created.
-
-## License
-
-MIT.
+One option, really: the hub port, `34567` by default. The first OpenCode instance to start claims it; any other instance waits and retries every 15 seconds. Change it in the plugin options if something else on your machine already owns that port.
