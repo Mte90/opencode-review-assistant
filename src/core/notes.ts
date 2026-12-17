@@ -1,10 +1,13 @@
 import { appendFile, mkdir } from "node:fs/promises"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 
 export type Severity = "must" | "suggestion" | "question"
 
 export interface ReviewNote {
   file: string
-  line: number
+  lineStart: number
+  lineEnd: number
   note: string
   severity: Severity
   hunkHeader?: string
@@ -22,9 +25,13 @@ export function parseNotesPayload(input: unknown): ReviewNote[] {
   return input.map((raw, i) => {
     if (typeof raw !== "object" || raw === null) throw Error(`rv: note ${i} is not an object`)
     const o = raw as Record<string, unknown>
+    const lineStart = positiveInt(o.lineStart, `note ${i}.lineStart`)
+    const lineEnd = positiveInt(o.lineEnd, `note ${i}.lineEnd`)
+    if (lineEnd < lineStart) throw Error(`rv: note ${i}.lineEnd must not be lower than lineStart`)
     const out: ReviewNote = {
       file: str(o.file, `note ${i}.file`),
-      line: positiveInt(o.line, `note ${i}.line`),
+      lineStart,
+      lineEnd,
       note: str(o.note, `note ${i}.note`),
       severity: severityOf(o.severity, `note ${i}.severity`),
     }
@@ -34,13 +41,34 @@ export function parseNotesPayload(input: unknown): ReviewNote[] {
   })
 }
 
-export async function appendHistory(directory: string, notes: ReviewNote[]): Promise<void> {
-  const dir = `${directory}/.opencode-review`
+const IGNORED_DIR = ".opencode-review/"
+
+export async function appendHistory(directory: string, notes: ReviewNote[], sessionID?: string): Promise<void> {
+  const dir = join(directory, ".opencode-review")
+  const firstNote = !existsSync(join(dir, "history.jsonl"))
   await mkdir(dir, { recursive: true })
   const lines = notes
-    .map((n) => JSON.stringify({ at: new Date().toISOString(), ...n }))
+    .map((n) => JSON.stringify({ at: new Date().toISOString(), sessionID, ...n }))
     .join("\n")
-  await appendFile(`${dir}/history.jsonl`, `${lines}\n`)
+  await appendFile(join(dir, "history.jsonl"), `${lines}\n`)
+  if (firstNote) ignoreHistoryDir(directory)
+}
+
+// the first note in a project adds the history dir to .gitignore, creating the file when missing;
+// the entry is never re-added after removal
+function ignoreHistoryDir(directory: string): void {
+  const ignorePath = join(directory, ".gitignore")
+  if (!existsSync(ignorePath)) {
+    writeFileSync(ignorePath, `${IGNORED_DIR}\n`)
+    return
+  }
+  const current = readFileSync(ignorePath, "utf8")
+  const already = current
+    .split(/\r?\n/)
+    .some((line) => line.trim() === IGNORED_DIR || line.trim() === ".opencode-review")
+  if (already) return
+  const separator = current.length === 0 || current.endsWith("\n") ? "" : "\n"
+  writeFileSync(ignorePath, `${current}${separator}${IGNORED_DIR}\n`)
 }
 
 function str(value: unknown, what: string): string {

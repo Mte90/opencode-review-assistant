@@ -1,3 +1,5 @@
+import { join } from "node:path"
+
 export interface DiffLine {
   type: "add" | "del" | "context"
   oldLine?: number
@@ -13,6 +15,7 @@ export interface DiffHunk {
 export interface DiffFile {
   path: string
   binary: boolean
+  untracked?: boolean
   hunks: DiffHunk[]
 }
 
@@ -22,7 +25,11 @@ export interface DiffResult {
 }
 
 export async function getUncommittedDiff(cwd: string): Promise<DiffResult> {
-  await run(cwd, ["git", "rev-parse", "--is-inside-work-tree"])
+  try {
+    await run(cwd, ["git", "rev-parse", "--is-inside-work-tree"])
+  } catch {
+    throw Error(`rv: not a git repository — open /rv inside a git project (${cwd})`)
+  }
   let text: string
   try {
     text = await run(cwd, ["git", "diff", "HEAD", "--no-color"])
@@ -33,7 +40,36 @@ export async function getUncommittedDiff(cwd: string): Promise<DiffResult> {
   const untracked = (await run(cwd, ["git", "ls-files", "--others", "--exclude-standard"]))
     .split("\n")
     .filter(Boolean)
-  return { files: parseUnifiedDiff(text), untracked }
+    .filter((path) => !path.startsWith(".opencode-review/"))
+  const untrackedViews: DiffFile[] = []
+  for (const path of untracked) {
+    untrackedViews.push(await untrackedView(cwd, path))
+  }
+  return { files: [...parseUnifiedDiff(text), ...untrackedViews], untracked }
+}
+
+const UNTRACKED_LINE_CAP = 2000
+
+// untracked files have no hunks, so their whole content is rendered as adds and stays note-able;
+// empty and binary ones render as header-only sections
+async function untrackedView(cwd: string, path: string): Promise<DiffFile> {
+  const bytes = new Uint8Array(await Bun.file(join(cwd, path)).arrayBuffer())
+  if (bytes.length === 0) return { path, untracked: true, binary: false, hunks: [] }
+  if (bytes.subarray(0, 8000).includes(0)) return { path, untracked: true, binary: true, hunks: [] }
+  const lines = new TextDecoder().decode(bytes).split("\n")
+  if (lines[lines.length - 1] === "") lines.pop()
+  if (lines.length === 0) return { path, untracked: true, binary: false, hunks: [] }
+  const capped = lines.length > UNTRACKED_LINE_CAP
+  if (capped) lines.length = UNTRACKED_LINE_CAP
+  return {
+    path,
+    untracked: true,
+    binary: false,
+    hunks: [{
+      header: `@@ -0,0 +1,${lines.length} @@${capped ? ` (untracked, first ${UNTRACKED_LINE_CAP} lines)` : " (untracked)"}`,
+      lines: lines.map((text, i) => ({ type: "add" as const, newLine: i + 1, text })),
+    }],
+  }
 }
 
 export function parseUnifiedDiff(text: string): DiffFile[] {

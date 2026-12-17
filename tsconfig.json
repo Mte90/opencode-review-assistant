@@ -5,6 +5,8 @@
     "moduleResolution": "bundler",
     "lib": ["es2022"],
     "types": ["bun"],
+    "jsx": "preserve",
+    "jsxImportSource": "@opentui/solid",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
